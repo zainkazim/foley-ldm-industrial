@@ -48,9 +48,16 @@ def tokenizer(text):
 
 
 from transformers import RobertaTokenizer
+import os
 
-tokenize = RobertaTokenizer.from_pretrained("roberta-base")
-
+ROBERTA_PATH = os.environ.get(
+    "ROBERTA_PATH",
+    "./hf_cache/roberta-base"   # your local dir
+)
+tokenize = RobertaTokenizer.from_pretrained(
+    ROBERTA_PATH,
+    local_files_only=True
+)
 
 def tokenizer(text):
     result = tokenize(

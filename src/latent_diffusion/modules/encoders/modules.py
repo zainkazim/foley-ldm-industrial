@@ -13,6 +13,7 @@ from latent_diffusion.modules.x_transformer import Encoder, TransformerWrapper
 from transformers import RobertaTokenizer
 import torch.nn.functional as F
 import pdb
+import os
 
 
 class CLAPAudioEmbeddingClassifierFreev2(nn.Module):
@@ -39,7 +40,17 @@ class CLAPAudioEmbeddingClassifierFreev2(nn.Module):
         self.sampling_rate = sampling_rate
         self.unconditional_prob = unconditional_prob
         self.random_mute = random_mute
-        self.tokenize = RobertaTokenizer.from_pretrained("roberta-base")
+
+
+        roberta_path = os.environ.get(
+            "ROBERTA_PATH",
+            "./hf_cache/roberta-base"
+        )
+        self.tokenize = RobertaTokenizer.from_pretrained(
+            roberta_path,
+            local_files_only=True
+        )        
+        
         self.max_random_mute_portion = max_random_mute_portion
         self.training_mode = training_mode
         self.model, self.model_cfg = create_model(

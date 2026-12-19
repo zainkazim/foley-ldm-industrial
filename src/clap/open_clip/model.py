@@ -22,7 +22,7 @@ from .pann_model import create_pann_model
 from .htsat import create_htsat_model
 from transformers import BertModel, RobertaModel, BartModel
 from transformers.tokenization_utils_base import BatchEncoding
-
+import os
 
 class MLPLayers(nn.Module):
     def __init__(self, units=[512, 512, 512], nonlin=nn.ReLU(), dropout=0.1):
@@ -514,7 +514,15 @@ class CLAP(nn.Module):
                 nn.Linear(self.joint_embed_shape, self.joint_embed_shape),
             )
         elif text_cfg.model_type == "roberta":
-            self.text_branch = RobertaModel.from_pretrained("roberta-base")
+            ROBERTA_PATH = os.environ.get(
+                "ROBERTA_PATH",
+                "./hf_cache/roberta-base"
+            )
+            self.text_branch = RobertaModel.from_pretrained(
+                ROBERTA_PATH,
+                local_files_only=True
+            )
+
             self.text_transform = MLPLayers(
                 units=[
                     self.joint_embed_shape,

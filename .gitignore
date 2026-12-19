@@ -1,0 +1,9 @@
+
+# industrial-retraining: never commit data, checkpoints or run outputs
+DatasetIndus/
+metadata/
+model_logs/
+hf_cache/
+*.ckpt
+*.wav
+__pycache__/
