@@ -1,0 +1,7 @@
+machine,version,sounds,recognised_as_right_machine,heard_as (three classifier runs)
+toycar,before,12,0%,valve 24; toytrain 12
+toytrain,before,12,33%,valve 24; toytrain 12
+toycar,after,12,67%,toycar 24; toytrain 12
+toytrain,after,12,94%,toytrain 34; toycar 2
+toycar,real,30,100%,toycar 90
+toytrain,real,30,100%,toytrain 90

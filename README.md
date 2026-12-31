@@ -87,7 +87,29 @@ One generated sound per machine is in [`examples/`](examples), the first of each
 
 **Next:** longer training, more sounds per machine, and a listening test with people.
 
-These results use other machines and another measure than the presented ones, so the two should not be compared.
+### Did the changes make it better?
+**Yes for making the requested machine. Not for improving a classifier.**
+
+**1. The same test for the model before and after the changes.** The earlier model is the team's from October 2025, trained for 15,000 steps on the same recordings and run with the original code. The new one was trained for 10,000 steps. Both were judged by the same classifier, trained only on real recordings.
+
+| Recognised as the right machine | Before | After | Real recordings |
+|---|---|---|---|
+| ToyCar | 0% | **67%** | 100% |
+| ToyTrain | 33% | **94%** | 100% |
+| Both | 17% | **81%** | 100% |
+
+Each classifier run heard one and the same machine in all 24 earlier sounds, whichever name was asked for. The new model follows the name. This covers two of the seven machines, with 12 sounds each. The numbers are in [`results/before-and-after.csv`](results/before-and-after.csv).
+
+**2. Compared with the presented results.** The presented results come from another dataset and an earlier training, so only the change within each row says something.
+
+| Test | Presented | Now | Better? |
+|---|---|---|---|
+| Classifier trained on real sounds | 97.7% | 91.4% | Not comparable: 13,941 training clips then, 1,050 now |
+| Change when generated sounds are added | -0.5 points | -2.4 points | No. Neither version helped the classifier. 2.4 points are 5 of 210 clips |
+| FAD | 8.8 to 15.3 | Not measured | Unknown. It needs the same machines and many more sounds |
+| Generated sounds recognised as the right machine | Not measured | 77% | New test |
+
+The faults described above were found in the code and model of October 2025. They say nothing about the presented results.
 
 ## Files added or changed
 | File | Purpose |
