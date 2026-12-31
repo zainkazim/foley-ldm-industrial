@@ -1,0 +1,8 @@
+class,real,synthetic,frechet_logmel,mse_mean_spectrogram
+bearing,30,12,119.991,1.3405
+fan,30,12,187.259,1.7927
+gearbox,30,12,116.209,1.3083
+slider,30,12,113.131,1.2228
+toycar,30,12,96.592,0.8977
+toytrain,30,12,79.125,0.7588
+valve,30,12,110.034,1.1658

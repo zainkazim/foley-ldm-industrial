@@ -67,6 +67,22 @@ def load_state_dict(checkpoint_path: str, map_location="cpu", skip_params=True):
     return state_dict
 
 
+def load_clap(model, checkpoint_path):
+    ckpt = torch.load(checkpoint_path, map_location="cpu")
+    ckpt = ckpt.get("state_dict", ckpt)
+    # The released files hold a whole diffusion system; CLAP is the part with this name.
+    part = "cond_stage_model.model."
+    if any(k.startswith(part) for k in ckpt):
+        ckpt = {k[len(part):]: v for k, v in ckpt.items() if k.startswith(part)}
+    own = model.state_dict()
+    fits = {k: v for k, v in ckpt.items() if k in own and own[k].shape == v.shape}
+    # clap_submit.ckpt has a larger audio half, which is not used here. The text half has to be complete.
+    missing = [k for k in own if k.startswith("text_") and k not in fits]
+    if missing:
+        raise RuntimeError(f"{checkpoint_path} does not contain the CLAP text encoder; missing {missing[:3]}")
+    model.load_state_dict(fits, strict=False)
+
+
 def create_model(
     amodel_name: str,
     tmodel_name: str,
@@ -149,13 +165,8 @@ def create_model(
                     big_clap = laion_clap.CLAP_Module(enable_fusion=False, amodel='HTSAT-base')
                     # big_clap.load_ckpt(checkpoint_path)
                     model = big_clap.model
-#                 else:
-
-#                     ckpt = load_state_dict(checkpoint_path, skip_params=True)
-                    # model.load_state_dict(ckpt)
-                param_names = [n for n, p in model.named_parameters()]
-                # for n in param_names:
-                #     print(n, "\t", "Loaded" if n in ckpt else "Unloaded")
+                else:
+                    load_clap(model, checkpoint_path)
             else:
                 logging.warning(
                     f"Pretrained weights ({pretrained}) not found for model {amodel_name}."

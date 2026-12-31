@@ -112,7 +112,7 @@ class DCASEMelDataset(Dataset):
 
 def make_loaders(cfg: Dict[str, Any], batchsize: int):
     pth = cfg["preprocess_config"]["path"]
-    nw  = int(os.environ.get("NUM_WORKERS", "4"))
+    nw  = int(os.environ.get("NUM_WORKERS", "0" if os.name == "nt" else "4"))
     dtr = DCASEMelDataset(pth["train_data"], cfg)
     dvl = DCASEMelDataset(pth["test_data"],  cfg)
 

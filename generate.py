@@ -27,7 +27,7 @@ except Exception:
 REPO_DIR = os.path.dirname(os.path.abspath(__file__))
 # Point this to your repo's src folder (absolute path is fine)
 # option B (absolute path in your machine)
-SRC_DIR = "./src"
+SRC_DIR = os.path.join(REPO_DIR, "src")
 for p in (SRC_DIR, REPO_DIR):
     if p and p not in sys.path:
         sys.path.insert(0, p)
@@ -90,9 +90,14 @@ def safe_mkdir(path: str):
 
 def read_class_index_csv(csv_path: str) -> List[Dict[str, str]]:
     """
-    Expected columns: index, mid, display_name (AudioSet-style).
+    Reads both class lists of build_metadata.py: "raw_name,DisplayName" without a header,
+    and columns with a header (index, mid, display_name; AudioSet-style).
     """
     rows = []
+    with open(csv_path, newline="", encoding="utf-8") as f:
+        plain = [r for r in csv.reader(f) if r]
+    if plain and not {h.strip().lower() for h in plain[0]} & {"index", "mid", "display_name", "class_name", "name"}:
+        return [{"index": str(i), "mid": r[0], "display_name": r[1] if len(r) > 1 else r[0]} for i, r in enumerate(plain)]
     with open(csv_path, newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
         headers = {h.lower(): h for h in (reader.fieldnames or [])}
@@ -122,53 +127,8 @@ def decode_mel_to_wav(model: nn.Module, mel: torch.Tensor, cfg: Dict[str, Any]) 
     if mel_.shape[1] > mel_.shape[2]:
         mel_ = mel_.transpose(1, 2)
 
-    # Try model/first_stage direct decoder hooks
-    for obj in (model, getattr(model, "first_stage_model", None)):
-        if obj is None: continue
-        fn = getattr(obj, "decode_to_waveform", None)
-        if callable(fn):
-            out = fn(mel_)
-            if isinstance(out, torch.Tensor):
-                return out
-
-    def _as_b80t(x: torch.Tensor, n_mels: int = 80) -> torch.Tensor:
-        if x.dim() == 4 and x.size(1) == 1: x = x.squeeze(1)
-        if x.dim() == 2: x = x.unsqueeze(0)
-        if x.shape[-2] != n_mels and x.shape[-1] == n_mels: x = x.transpose(-2, -1)
-        if x.shape[-2] != n_mels and n_mels in x.shape:
-            # move 'n_mels' axis to channel axis
-            idx = [i for i, s in enumerate(x.shape) if s == n_mels][-1]
-            perm = list(range(x.dim()))
-            perm.pop(idx); perm.insert(-2, idx)
-            x = x.permute(*perm).contiguous()
-        assert x.shape[-2] == n_mels, f"mel must be [B,{n_mels},T], got {tuple(x.shape)}"
-        return x
-
-    # Try common vocoder attributes/methods
-    for holder in (model, getattr(model, "first_stage_model", None)):
-        if holder is None: continue
-        for name in ("generator", "hifigan", "vocoder", "mel_to_wav"):
-            g = getattr(holder, name, None)
-            if g is None: continue
-            for meth in (None, "infer", "inference", "generate", "synthesis", "mel2wav", "mel_to_wav"):
-                try:
-                    m = _as_b80t(mel_)
-                    if meth is None and callable(g):
-                        out = g(m)
-                    else:
-                        fn = getattr(g, meth, None)
-                        if fn is None: continue
-                        out = fn(m)
-                    if isinstance(out, dict):
-                        for k in ("audio", "wav", "waveform"):
-                            if k in out and isinstance(out[k], torch.Tensor):
-                                return out[k]
-                    if isinstance(out, torch.Tensor):
-                        return out
-                except Exception:
-                    pass
-
-    # Griffin–Lim fallback
+    # Griffin-Lim, because get_vocoder() creates HiFi-GAN without trained weights, and the released weights
+    # do not fit these mel-spectrograms.
     from torchaudio import functional as AF
     pp   = cfg.get("preprocess_config", {}).get("preprocessing", {})
     aud  = pp.get("audio", {})
@@ -184,40 +144,13 @@ def decode_mel_to_wav(model: nn.Module, mel: torch.Tensor, cfg: Dict[str, Any]) 
     fmxv = melc.get("mel_fmax", None)
     fmax = float(fmxv) if fmxv is not None else None
 
-    mel_amp = mel_.detach()
-    if torch.median(mel_amp).item() < 0.0:
-        mel_amp = torch.exp(mel_amp)
+    mel_amp = torch.exp(mel_.detach())  # the models are trained on log-mels
     n_stft = nfft // 2 + 1
 
-    mag = None
-    inv_f = getattr(AF, "inverse_mel_scale", None)
-    if inv_f is not None:
-        try:
-            mag = inv_f(mel_amp, n_stft=n_stft, sample_rate=sr, f_min=fmin, f_max=fmax)
-        except Exception:
-            mag = None
-    if mag is None:
-        InvMel = getattr(torchaudio.transforms, "InverseMelScale", None)
-        if InvMel is not None:
-            try:
-                inv = InvMel(n_stft=n_stft, n_mels=nmel, sample_rate=sr, f_min=fmin, f_max=fmax, max_iter=128).to(mel_amp.device)
-                mag = inv(mel_amp)
-            except Exception:
-                mag = None
-    if mag is None:
-        fb = AF.melscale_fbanks(n_stft, f_min=fmin, f_max=fmax if fmax is not None else sr/2, n_mels=nmel, sample_rate=sr).to(mel_amp.device)
-        M = fb if fb.shape == (nmel, n_stft) else fb.transpose(0, 1)
-        M_pinv = torch.linalg.pinv(M)
-        mag = torch.einsum("fm,bmt->bft", M_pinv, mel_amp)
-
-    GL = getattr(AF, "griffinlim", None)
-    if GL is not None:
-        return GL(mag, n_fft=nfft, win_length=win, hop_length=hop, power=1.0, n_iter=60)
-    GLT = getattr(torchaudio.transforms, "GriffinLim", None)
-    if GLT is None:
-        raise RuntimeError("No waveform decoder and Griffin–Lim unavailable.")
-    gl = GLT(n_fft=nfft, win_length=win, hop_length=hop, power=1.0, n_iter=60).to(mel_amp.device)
-    return gl(mag)
+    fb = AF.melscale_fbanks(n_stft, f_min=fmin, f_max=fmax if fmax is not None else sr/2, n_mels=nmel, sample_rate=sr).to(mel_amp.device)
+    mag = torch.einsum("fm,bmt->bft", torch.linalg.pinv(fb.T), mel_amp).clamp(min=0)
+    return AF.griffinlim(mag, window=torch.hann_window(win, device=mag.device), n_fft=nfft, hop_length=hop, win_length=win,
+                         power=1.0, n_iter=60, momentum=0.99, length=None, rand_init=True)
 
 # Model & sampling helpers
 import inspect
@@ -244,9 +177,10 @@ def build_model(cfg: Dict[str, Any], device: str, device_tag: str):
         if missing[:10]:    print(f"[{device_tag}] missing keys (first 10): {missing[:10]}")
         if unexpected[:10]: print(f"[{device_tag}] unexpected keys (first 10): {unexpected[:10]}")
     else:
-        log("WARNING: no diffusion checkpoint loaded — using random weights!", device_tag)
+        raise FileNotFoundError(f"Diffusion checkpoint not found: {ckpt_path}. Run train_ldm.py first.")
 
     model.eval().to(device)
+    model.cond_stage_model.unconditional_prob = 0.0  # training drops some prompts on purpose; generation must not
     log(f"Model params: {count_params(model):.2f} M", device_tag)
     return model
 
@@ -444,6 +378,7 @@ def worker(worker_id: int, device: str, cfg: Dict[str, Any],
         cfg_scale  = float(eval_p.get("unconditional_guidance_scale", 2.0))
         sr, *_ = _cfg_preproc(cfg)
 
+        failed = 0
         for (idx, row) in jobs:
             mid  = row.get("mid", "")
             disp = row.get("display_name", mid).strip()
@@ -475,11 +410,15 @@ def worker(worker_id: int, device: str, cfg: Dict[str, Any],
             except Exception as e:
                 log(f"❌ idx={idx} {label_for_print} failed: {type(e).__name__}: {str(e)}", device_tag)
                 traceback.print_exc()
+                failed += 1
+        if failed:
+            sys.exit(1)
     except KeyboardInterrupt:
         pass
     except Exception as e:
         log(f"FATAL worker error: {type(e).__name__}: {str(e)}", device_tag)
         print(traceback.format_exc(), flush=True)
+        sys.exit(1)
 
 # Main
 def main():
@@ -525,7 +464,7 @@ def main():
     # Shard and spawn
     shards = shard_jobs(rows, max(1, n_workers))
     procs = []
-    mp.set_start_method("fork", force=True)  # Linux default
+    mp.set_start_method("fork" if "fork" in mp.get_all_start_methods() else "spawn", force=True)  # Windows has no fork
     for wid in range(len(shards)):
         dev = devices[wid % len(devices)]
         p = mp.Process(target=worker, args=(wid, dev, cfg, shards[wid], out_dir), daemon=False)
@@ -541,6 +480,9 @@ def main():
                 p.terminate()
         for p in procs:
             p.join()
+
+    if any(p.exitcode for p in procs):
+        sys.exit("Some sounds were not generated; see the messages above.")
 
 if __name__ == "__main__":
     main()

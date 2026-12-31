@@ -1,10 +1,26 @@
 # Latent diffusion for industrial machine sounds
 
-**Branch `industrial-retraining`.** This is a TU Ilmenau master's project (Media Technology, 2025), supervised by Fraunhofer IDMT.
+This is a TU Ilmenau master's project (Media Technology, 2025), supervised by Fraunhofer IDMT.
 It adapts the best-performing system of [DCASE2023 Task 7 (Foley sound synthesis)](https://dcase.community/challenge2023/task-foley-sound-synthesis) to generate industrial machine sounds.
 
 The base system and most of the code in `src/` and `taming/` come from the original repository by Yuan et al. (University of Surrey).
-The rest of this README describes what this project added. The original README follows below.
+The untouched original code is on the branch `original-code`. The rest of this README describes what this project added. The original README follows below.
+
+## At a glance
+
+```mermaid
+flowchart LR
+  D[Machine sounds] --> L[build_metadata.py]
+  L --> A[train_ae.py]
+  A --> S[compute_scale_factor.py]
+  S --> T[train_ldm.py]
+  T --> G[generate.py]
+  P[Class prompt] --> G
+  G --> O[New machine sounds]
+  O --> E[evaluate.py]
+```
+
+Run the scripts in this order. Exact commands: [How to run](#how-to-run).
 
 ## What the project did
 1. **Reproduced the original system** from its released checkpoints, to check that the pipeline works as the paper describes.
@@ -12,8 +28,17 @@ The rest of this README describes what this project added. The original README f
 3. **Retrained it on industrial sounds:** the DCASE2020 Task 2 development set, covering fan, pump, slider, valve, ToyCar and ToyConveyor. Text prompts such as "sound of toy conveyor" condition the generation.
 4. **Evaluated the synthetic audio** with class-wise Fréchet Audio Distance, mel-spectrogram MSE and PCA of feature embeddings. A further test trained a ResNet classifier on real data alone and on real plus synthetic data.
 
-## Results (DCASE2020 Task 2, from the project report)
-These numbers are copied from the team's final report. The scripts here are the team's later HPC version; the run on the cluster used a different set of machine classes, so rerunning them won't reproduce this table exactly.
+## What the team presented (December 2025)
+The full account is in the project report: *Investigating Best-Performing Models for Foley Sound Synthesis in DCASE2023 Task 7*, Master's Project, TU Ilmenau, submitted on 15 December 2025. The dataset and results below come from it.
+
+**Dataset:** the [DCASE2020 Task 2](https://dcase.community/challenge2020/task-unsupervised-detection-of-anomalous-sounds) development set, normal machine sounds.
+
+| Machine | ToyCar | Valve | Fan | Pump | ToyConveyor | Slider |
+|---|---|---|---|---|---|---|
+| Clips | 4,000 | 3,921 | 3,675 | 3,349 | 3,000 | 2,804 |
+
+**Results:**
+
 | Class | FAD (lower is better) |
 |---|---|
 | Valve | 8.83 |
@@ -27,7 +52,44 @@ These numbers are copied from the team's final report. The scripts here are the 
 - So the synthetic clips are consistent with their classes and compatible with real data, but they didn't improve a classifier that was already near its ceiling.
 - The PCA plots show that real and synthetic clips form overlapping clusters for each class.
 
-## Files added or changed on this branch
+## Continued after the presentation (December 2026)
+The project was finished, but the idea was worth taking further: a sound model for machines that anyone can train and run on their own computer. Zain Ali continued it from the team's later version, which uses the DCASE2023 Task 2 machines: bearing, fan, gearbox, slider, ToyCar, ToyTrain and valve, with 1,000 training clips each.
+
+| Improved | Effect | How it was checked |
+|---|---|---|
+| The trained autoencoder is loaded into the diffusion model | The model learns from real sound patterns | Rebuilds unseen recordings with a signal-to-noise ratio of 13.4 dB |
+| The trained CLAP text encoder is loaded from the released file | The model can tell the machine names apart | Similarity of "fan" and "valve": 0.999 before, 0.48 now |
+| Spectrograms become sound with Griffin-Lim | Clear sound instead of noise | Spectrogram error on real recordings about 0.2, against 1.3 to 2.3 with the released vocoder |
+| The scale factor was measured again | The diffusion model gets values in the range it expects | 0.264 instead of 0.182 |
+| Mixed precision and data loading | Trains on Windows with an 8 GB graphics card | A full training run |
+| A missing or wrong model file stops the run | Mistakes show at once | Automatic tests |
+| Evaluation script, full package list and instructions | Others can repeat the work | Every script was run. The autoencoder training only briefly, because the team's trained one was used |
+
+**Result:** the sound model was trained again from zero for 10,000 steps, about 80 minutes on an RTX 4060 laptop, and made 12 new sounds per machine. The autoencoder is the one the team trained.
+
+A classifier that has heard only real recordings was asked which machine it hears:
+
+| Tested on | Right machine |
+|---|---|
+| Real recordings it had not heard | 91% |
+| **Generated sounds** | **77%** |
+| Guessing | 14% |
+
+| Gearbox | Fan | Bearing | ToyTrain | ToyCar | Valve | Slider |
+|---|---|---|---|---|---|---|
+| 100% | 97% | 94% | 94% | 67% | 56% | 33% |
+
+![Real recordings above, generated sounds below](results/real-and-generated.png)
+
+One generated sound per machine is in [`examples/`](examples), the first of each and not the best. The measured values are in [`results/`](results).
+
+**What this shows:** the model makes sounds that belong to the requested machine, most clearly for gearbox, fan and bearing. Slider and valve are the weakest, and with only 12 sounds per machine their values are rough: a second classifier gave the same 77% overall, but 83% for slider and 31% for valve. Adding the new sounds to the training data did not improve the classifier (89% instead of 91%).
+
+**Next:** longer training, more sounds per machine, and a listening test with people.
+
+These results use other machines and another measure than the presented ones, so the two should not be compared.
+
+## Files added or changed
 | File | Purpose |
 |---|---|
 | `build_metadata.py` | Builds the train/test JSON lists and the class index from a `DatasetIndus/{train_data,test_data}/<class>/` folder |
@@ -36,19 +98,35 @@ These numbers are copied from the team's final report. The scripts here are the 
 | `compute_scale_factor.py` | Computes the latent scale factor from a trained autoencoder |
 | `train_ldm.py` | Trains the latent diffusion U-Net, conditioned on CLAP text embeddings |
 | `configs/dcase7_finetune.yaml` | Configuration for retraining |
-| `generate.py` | Rewritten for class-conditioned generation from the retrained models |
+| `evaluate.py` | Compares real and synthetic clips per class: Fréchet distance, spectrogram MSE, PCA, and a small ResNet trained with and without synthetic clips. Added in December 2026, after the report |
+| `generate.py` | Rewritten for class-conditioned generation from the retrained models. Turns the spectrogram into sound with Griffin-Lim |
+| `checkpoints.py` | Loads the trained autoencoder into the diffusion model. Added in December 2026 |
 | `src/clap/...`, `src/latent_diffusion/.../modules.py` | Small compatibility fixes |
 | `requirements-retraining.txt` | Environment used for retraining |
 
 ## How to run
+You need Python 3.9 and an NVIDIA graphics card with 8 GB. This was checked on Windows with an RTX 4060.
+
+1. Install the packages in the order given at the top of `requirements-retraining.txt`.
+2. Put `clap_submit.ckpt` from the [original release](https://zenodo.org/record/7916585) in this folder.
+3. Download the RoBERTa text encoder: `huggingface-cli download roberta-base --local-dir hf_cache/roberta-base`
+4. Put the sounds in `DatasetIndus/train_data/<class>/*.wav` and `DatasetIndus/test_data/<class>/*.wav`.
+5. Run the scripts in this order:
+
 ```
-python build_metadata.py                                    # expects DatasetIndus/train_data/<class>/*.wav and test_data/
+python build_metadata.py
 python train_ae.py  --config configs/dcase7_finetune.yaml
 python compute_scale_factor.py --config configs/dcase7_finetune.yaml --ckpt model_logs/ae_dcase7_v1/checkpoints/last.ckpt
-python train_ldm.py --config configs/dcase7_finetune.yaml
-python generate.py
+# copy the printed scale factor into configs/dcase7_finetune.yaml
+python train_ldm.py --config configs/dcase7_finetune.yaml --max_steps 10000
+python generate.py  --config configs/dcase7_finetune.yaml --per_class 100
+python evaluate.py  --real DatasetIndus/test_data --train DatasetIndus/train_data --synthetic model_logs/results/generations
 ```
-Datasets and checkpoints aren't included. Download the DCASE datasets from [dcase.community](https://dcase.community), and the pretrained CLAP and original checkpoints from the [original release](https://zenodo.org/record/7916585).
+On Linux, `NUM_WORKERS` sets the number of loading processes.
+
+**About `evaluate.py`:** the team's original evaluation code isn't in this repository, and the presented results don't come from this script. The new results do. It repeats the four measurements and adds the recognition test, but its Fréchet distance uses log-mel statistics instead of a pretrained audio model, so compare its numbers only with each other. `python -m unittest discover tests` checks it on made-up sounds.
+
+Datasets and checkpoints aren't included. The DCASE datasets are at [dcase.community](https://dcase.community).
 
 ## Team and credits
 - **Team:** Muhammad Afaq Khattak, Zain Ali, Syed Mir Izhar Ali Shah
