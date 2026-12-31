@@ -1,59 +1,50 @@
 # Latent diffusion for industrial machine sounds
 
-This is a TU Ilmenau master's project (Media Technology, 2025), supervised by Fraunhofer IDMT.
-It adapts the best-performing system of [DCASE2023 Task 7 (Foley sound synthesis)](https://dcase.community/challenge2023/task-foley-sound-synthesis) to generate industrial machine sounds.
+An AI model that makes the sound of a named machine: fan, valve, gearbox and more. Listen to the [examples](examples).
 
-The base system and most of the code in `src/` and `taming/` come from the original repository by Yuan et al. (University of Surrey).
-The untouched original code is on the branch `original-code`. The rest of this README describes what this project added. The original README follows below.
-
-## At a glance
+A master's project at TU Ilmenau (2025), supervised by Fraunhofer IDMT, and continued in December 2026. It builds on the best system of [DCASE2023 Task 7](https://dcase.community/challenge2023/task-foley-sound-synthesis) by Yuan et al. Their untouched code and README are on the branch [`original-code`](../../tree/original-code).
 
 ```mermaid
 flowchart LR
-  D[Machine sounds] --> L[build_metadata.py]
-  L --> A[train_ae.py]
-  A --> S[compute_scale_factor.py]
-  S --> T[train_ldm.py]
-  T --> G[generate.py]
-  P[Class prompt] --> G
-  G --> O[New machine sounds]
-  O --> E[evaluate.py]
+  P[Machine name] --> C[Text encoder: CLAP]
+  C --> D[Diffusion model]
+  D --> A[Autoencoder: spectrogram]
+  A --> G[Griffin-Lim: sound]
 ```
 
-Run the scripts in this order. Exact commands: [How to run](#how-to-run).
+## Did it get better? Yes
 
-## What the project did
-1. **Reproduced the original system** from its released checkpoints, to check that the pipeline works as the paper describes.
-2. **Retrained it from scratch on the DCASE2023 Foley development set.** The variational autoencoder and the latent diffusion U-Net were retrained; the CLAP text encoder and the HiFi-GAN vocoder stayed pretrained.
-3. **Retrained it on industrial sounds:** the DCASE2020 Task 2 development set, covering fan, pump, slider, valve, ToyCar and ToyConveyor. Text prompts such as "sound of toy conveyor" condition the generation.
-4. **Evaluated the synthetic audio** with class-wise Fréchet Audio Distance, mel-spectrogram MSE and PCA of feature embeddings. A further test trained a ResNet classifier on real data alone and on real plus synthetic data.
+The same tests for the team's model of October 2025 and the new one, on the two machines both have:
 
-## What the team presented (December 2025)
-The full account is in the project report: *Investigating Best-Performing Models for Foley Sound Synthesis in DCASE2023 Task 7*, Master's Project, TU Ilmenau, submitted on 15 December 2025. The dataset and results below come from it.
+| | Before | After | Real recordings |
+|---|---|---|---|
+| **FAD**, ToyCar (lower is better) | 23.4 | **10.9** | 0.9 |
+| **FAD**, ToyTrain | 20.1 | **7.5** | 0.8 |
+| **Recognised as the right machine** | 17% | **81%** | 100% |
 
-**Dataset:** the [DCASE2020 Task 2](https://dcase.community/challenge2020/task-unsupervised-detection-of-anomalous-sounds) development set, normal machine sounds.
+- **FAD** (Fréchet Audio Distance, VGGish) says how close the sounds are to real recordings.
+- **Recognised** comes from a classifier that has heard only real recordings and has to name the machine.
 
-| Machine | ToyCar | Valve | Fan | Pump | ToyConveyor | Slider |
-|---|---|---|---|---|---|---|
-| Clips | 4,000 | 3,921 | 3,675 | 3,349 | 3,000 | 2,804 |
+12 sounds per machine and version. The new model was trained for 10,000 steps, the earlier one for 15,000.
 
-**Results:**
+## All seven machines
 
-| Class | FAD (lower is better) |
-|---|---|
-| Valve | 8.83 |
-| Slider | 9.60 |
-| Fan | 13.79 |
-| ToyCar | 13.86 |
-| ToyConveyor | 15.23 |
-| Pump | 15.32 |
+| | Valve | Fan | ToyTrain | Bearing | ToyCar | Slider | Gearbox | Mean |
+|---|---|---|---|---|---|---|---|---|
+| FAD, 100 sounds each | 6.1 | 7.0 | 7.4 | 9.0 | 10.3 | 11.3 | 11.4 | **8.9** |
+| Recognised, 12 sounds each | 56% | 97% | 94% | 94% | 67% | 33% | 100% | **77%** |
 
-- On a held-out set of real recordings, the classifier reached **97.7%** accuracy when trained on real data alone, and **97.2%** when trained on real plus synthetic data.
-- So the synthetic clips are consistent with their classes and compatible with real data, but they didn't improve a classifier that was already near its ceiling.
-- The PCA plots show that real and synthetic clips form overlapping clusters for each class.
+![Real recordings above, generated sounds below](results/real-and-generated.png)
 
-## Continued after the presentation (December 2026)
-The project was finished, but the idea was worth taking further: a sound model for machines that anyone can train and run on their own computer. Zain Ali continued it from the team's later version, which uses the DCASE2023 Task 2 machines: bearing, fan, gearbox, slider, ToyCar, ToyTrain and valve, with 1,000 training clips each.
+**What is still missing**
+- Real recordings reach a FAD of 0.1 to 0.4 against each other, so a difference can still be measured.
+- By FAD, six of the seven machines are closer to another real machine than to their own. The generated sounds share a common colour.
+- Slider and valve are rough values: a second classifier gave 83% and 31%, with the same mean of 77%.
+- Adding them to the training data did not improve a classifier (89% instead of 91%).
+
+**Next:** train longer, and turn spectrograms into sound with a trained vocoder instead of Griffin-Lim.
+
+<details><summary><b>What was fixed in December 2026</b></summary>
 
 | Improved | Effect | How it was checked |
 |---|---|---|
@@ -65,68 +56,24 @@ The project was finished, but the idea was worth taking further: a sound model f
 | A missing or wrong model file stops the run | Mistakes show at once | Automatic tests |
 | Evaluation script, full package list and instructions | Others can repeat the work | Every script was run. The autoencoder training only briefly, because the team's trained one was used |
 
-**Result:** the sound model was trained again from zero for 10,000 steps, about 80 minutes on an RTX 4060 laptop, and made 12 new sounds per machine. The autoencoder is the one the team trained.
+</details>
 
-A classifier that has heard only real recordings was asked which machine it hears:
+<details><summary><b>What the team presented in December 2025</b></summary>
 
-| Tested on | Right machine |
-|---|---|
-| Real recordings it had not heard | 91% |
-| **Generated sounds** | **77%** |
-| Guessing | 14% |
+The report is *Investigating Best-Performing Models for Foley Sound Synthesis in DCASE2023 Task 7*, TU Ilmenau, 15 December 2025. The team rebuilt the original system, retrained it on the Foley data and then on the machine sounds of DCASE2020 Task 2 (20,749 clips).
 
-| Gearbox | Fan | Bearing | ToyTrain | ToyCar | Valve | Slider |
+| | Valve | Slider | Fan | ToyCar | ToyConveyor | Pump |
 |---|---|---|---|---|---|---|
-| 100% | 97% | 94% | 94% | 67% | 56% | 33% |
+| FAD | 8.83 | 9.60 | 13.79 | 13.86 | 15.23 | 15.32 |
 
-![Real recordings above, generated sounds below](results/real-and-generated.png)
+A classifier reached 97.7% with real sounds, and 97.2% with generated sounds added.
 
-One generated sound per machine is in [`examples/`](examples), the first of each and not the best. The measured values are in [`results/`](results).
+These values come from other machines, other data and another setup, so they cannot be compared with the ones above. The faults fixed later were found in the model of October 2025 and say nothing about these results.
 
-**What this shows:** the model makes sounds that belong to the requested machine, most clearly for gearbox, fan and bearing. Slider and valve are the weakest, and with only 12 sounds per machine their values are rough: a second classifier gave the same 77% overall, but 83% for slider and 31% for valve. Adding the new sounds to the training data did not improve the classifier (89% instead of 91%).
+</details>
 
-**Next:** longer training, more sounds per machine, and a listening test with people.
+<details><summary><b>How to run it</b></summary>
 
-### Did the changes make it better?
-**Yes for making the requested machine. Not for improving a classifier.**
-
-**1. The same test for the model before and after the changes.** The earlier model is the team's from October 2025, trained for 15,000 steps on the same recordings and run with the original code. The new one was trained for 10,000 steps. Both were judged by the same classifier, trained only on real recordings.
-
-| Recognised as the right machine | Before | After | Real recordings |
-|---|---|---|---|
-| ToyCar | 0% | **67%** | 100% |
-| ToyTrain | 33% | **94%** | 100% |
-| Both | 17% | **81%** | 100% |
-
-Each classifier run heard one and the same machine in all 24 earlier sounds, whichever name was asked for. The new model follows the name. This covers two of the seven machines, with 12 sounds each. The numbers are in [`results/before-and-after.csv`](results/before-and-after.csv).
-
-**2. Compared with the presented results.** The presented results come from another dataset and an earlier training, so only the change within each row says something.
-
-| Test | Presented | Now | Better? |
-|---|---|---|---|
-| Classifier trained on real sounds | 97.7% | 91.4% | Not comparable: 13,941 training clips then, 1,050 now |
-| Change when generated sounds are added | -0.5 points | -2.4 points | No. Neither version helped the classifier. 2.4 points are 5 of 210 clips |
-| FAD | 8.8 to 15.3 | Not measured | Unknown. It needs the same machines and many more sounds |
-| Generated sounds recognised as the right machine | Not measured | 77% | New test |
-
-The faults described above were found in the code and model of October 2025. They say nothing about the presented results.
-
-## Files added or changed
-| File | Purpose |
-|---|---|
-| `build_metadata.py` | Builds the train/test JSON lists and the class index from a `DatasetIndus/{train_data,test_data}/<class>/` folder |
-| `preprocessing.ipynb` | Data preparation and inspection |
-| `train_ae.py`, `test_ae.py` | Train and test the variational autoencoder on mel-spectrograms (PyTorch Lightning) |
-| `compute_scale_factor.py` | Computes the latent scale factor from a trained autoencoder |
-| `train_ldm.py` | Trains the latent diffusion U-Net, conditioned on CLAP text embeddings |
-| `configs/dcase7_finetune.yaml` | Configuration for retraining |
-| `evaluate.py` | Compares real and synthetic clips per class: Fréchet distance, spectrogram MSE, PCA, and a small ResNet trained with and without synthetic clips. Added in December 2026, after the report |
-| `generate.py` | Rewritten for class-conditioned generation from the retrained models. Turns the spectrogram into sound with Griffin-Lim |
-| `checkpoints.py` | Loads the trained autoencoder into the diffusion model. Added in December 2026 |
-| `src/clap/...`, `src/latent_diffusion/.../modules.py` | Small compatibility fixes |
-| `requirements-retraining.txt` | Environment used for retraining |
-
-## How to run
 You need Python 3.9 and an NVIDIA graphics card with 8 GB. This was checked on Windows with an RTX 4060.
 
 1. Install the packages in the order given at the top of `requirements-retraining.txt`.
@@ -143,44 +90,34 @@ python compute_scale_factor.py --config configs/dcase7_finetune.yaml --ckpt mode
 python train_ldm.py --config configs/dcase7_finetune.yaml --max_steps 10000
 python generate.py  --config configs/dcase7_finetune.yaml --per_class 100
 python evaluate.py  --real DatasetIndus/test_data --train DatasetIndus/train_data --synthetic model_logs/results/generations
+python fad.py       --real DatasetIndus/train_data --synthetic model_logs/results/generations
 ```
 On Linux, `NUM_WORKERS` sets the number of loading processes.
 
-**About `evaluate.py`:** the team's original evaluation code isn't in this repository, and the presented results don't come from this script. The new results do. It repeats the four measurements and adds the recognition test, but its Fréchet distance uses log-mel statistics instead of a pretrained audio model, so compare its numbers only with each other. `python -m unittest discover tests` checks it on made-up sounds.
+`evaluate.py` also gives a Fréchet distance, but from spectrograms. For FAD use `fad.py`. Tests: `python -m unittest discover tests`. All values are in [`results/`](results). Datasets and checkpoints are not included.
 
-Datasets and checkpoints aren't included. The DCASE datasets are at [dcase.community](https://dcase.community).
+</details>
+
+<details><summary><b>Files</b></summary>
+
+| File | Purpose |
+|---|---|
+| `build_metadata.py` | Builds the train/test JSON lists and the class index from a `DatasetIndus/{train_data,test_data}/<class>/` folder |
+| `preprocessing.ipynb` | Data preparation and inspection |
+| `train_ae.py`, `test_ae.py` | Train and test the variational autoencoder on mel-spectrograms (PyTorch Lightning) |
+| `compute_scale_factor.py` | Computes the latent scale factor from a trained autoencoder |
+| `train_ldm.py` | Trains the latent diffusion U-Net, conditioned on CLAP text embeddings |
+| `configs/dcase7_finetune.yaml` | Configuration for retraining |
+| `evaluate.py` | Compares real and synthetic clips per class: Fréchet distance, spectrogram MSE, PCA, and a small ResNet trained with and without synthetic clips. Added in December 2026, after the report |
+| `generate.py` | Rewritten for class-conditioned generation from the retrained models. Turns the spectrogram into sound with Griffin-Lim |
+| `fad.py` | Fréchet Audio Distance with VGGish. Added in December 2026 |
+| `checkpoints.py` | Loads the trained autoencoder into the diffusion model. Added in December 2026 |
+| `src/clap/...`, `src/latent_diffusion/.../modules.py` | Small compatibility fixes |
+| `requirements-retraining.txt` | Environment used for retraining |
+
+</details>
 
 ## Team and credits
 - **Team:** Muhammad Afaq Khattak, Zain Ali, Syed Mir Izhar Ali Shah
 - **Supervisors:** Dr. Andrew McLeod and Saichand Gourishetti (Fraunhofer IDMT); responsible professor: Prof. Dr.-Ing. Stephan Werner (TU Ilmenau)
 - **Base system:** Y. Yuan, H. Liu, X. Liu, X. Kang, M. D. Plumbley, W. Wang, "Latent Diffusion Model Based Foley Sound Generation System for DCASE Challenge 2023 Task 7", [arXiv:2305.15905](https://arxiv.org/abs/2305.15905)
-
----
-
-# Original README
-
-# Dcase2023_task7
-This is the code for Dcase 2023 Challenge task 7 
-
-For more details of this task please go to [Dcase official website](https://dcase.community/challenge2023/task-foley-sound-synthesis)
-
-
-## Pretrained checkpoint
-
-Two models are used for this system. 
-You can find checkpoints for this task [here](https://zenodo.org/record/7916585)
-
-## Example
-
-The implementation of the task on [Google Colab](https://colab.research.google.com/drive/1bgs2P5MlP5XCM5Pc70TCYnRKmkXnbpBp?usp=sharing)
-
-## Citations ##
-If you find this code useful in your research, please cite our work:
-```bib
-@article{yuan2023latent,
-  title={Latent Diffusion Model Based Foley Sound Generation System For DCASE Challenge 2023 Task 7},
-  author={Yuan, Yi and Liu, Haohe and Liu, Xubo and Kang, Xiyuan and Plumbley, Mark D and Wang, Wenwu},
-  journal={arXiv preprint arXiv:2305.15905},
-  year={2023}
-}
-```
