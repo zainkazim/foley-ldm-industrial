@@ -7,3 +7,4 @@ hf_cache/
 *.ckpt
 *.wav
 __pycache__/
+!examples/*.wav

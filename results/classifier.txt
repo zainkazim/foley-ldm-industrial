@@ -1,0 +1,10 @@
+trained on real, tested on real: 91.4%
+trained on real+synthetic, tested on real: 89.0%
+trained on real, tested on synthetic: 77.4%
+  bearing: 94%
+  fan: 97%
+  gearbox: 100%
+  slider: 33%
+  toycar: 67%
+  toytrain: 94%
+  valve: 56%

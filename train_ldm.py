@@ -21,6 +21,7 @@ for p in (SRC_DIR, REPO_DIR):
         sys.path.insert(0, p)
 
 import pytorch_lightning as pl
+from checkpoints import load_autoencoder, weights
 from pytorch_lightning.callbacks import ModelCheckpoint, LearningRateMonitor
 from pytorch_lightning.strategies import DDPStrategy   # <-- use explicit DDP strategy
 
@@ -125,7 +126,7 @@ def make_loaders(cfg: Dict[str, Any]):
     train_json = pth["train_data"]
     test_json  = pth["test_data"]
     bs = int(cfg.get("model", {}).get("params", {}).get("batchsize", 8))
-    nw = int(os.environ.get("NUM_WORKERS", "4"))
+    nw = int(os.environ.get("NUM_WORKERS", "0" if os.name == "nt" else "4"))
 
     dtr = DCASEMelDataset(train_json, cfg)
     dvl = DCASEMelDataset(test_json,  cfg)
@@ -151,12 +152,10 @@ def build_model(cfg: Dict[str, Any]):
 
     ckpt_path = model_cfg.get("reload_from_ckpt") or model_cfg.get("ckpt_path") or model_cfg.get("resume")
     if ckpt_path and os.path.isfile(ckpt_path):
-        ckpt = torch.load(ckpt_path, map_location="cpu")
-        for k in ("state_dict_ema", "state_dict", "model_state_dict", "model"):
-            if isinstance(ckpt, dict) and k in ckpt:
-                ckpt = ckpt[k]; break
-        missing, unexpected = model.load_state_dict(ckpt, strict=False)
+        missing, unexpected = model.load_state_dict(weights(ckpt_path, "ldm."), strict=False)
         print(f"[load] diffusion ckpt: {ckpt_path} | missing={len(missing)} unexpected={len(unexpected)}")
+
+    load_autoencoder(model, first_stage)
 
     # Freeze VAE + CLAP
     freeze_module(getattr(model, "first_stage_model", None))

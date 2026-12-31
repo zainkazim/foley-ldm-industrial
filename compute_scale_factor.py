@@ -97,7 +97,7 @@ def main():
     ds = DCASEMelDataset(json_path, cfg)
     def collate(b):
         return torch.stack([x["fbank"] for x in b], 0) # [B,1,T,M]
-    nw = int(os.environ.get("NUM_WORKERS","4"))
+    nw = int(os.environ.get("NUM_WORKERS", "0" if os.name == "nt" else "4"))
     loader = DataLoader(ds, batch_size=args.batch, shuffle=True, num_workers=nw, pin_memory=True, collate_fn=collate)
 
     # build AE as in training (first_stage_train_config)

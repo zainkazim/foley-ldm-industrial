@@ -215,8 +215,8 @@ model:
   reload_from_ckpt: "./model_logs/dcase7_finetune_unet_text/checkpoints/last.ckpt"
 
   params:
-    base_learning_rate: 3.0e-05
-    batchsize: 8
+    base_learning_rate: 1.0e-04
+    batchsize: 4                     # fits an 8 GB graphics card
 
     # DDPM schedule
     linear_start: 0.0015
@@ -239,7 +239,7 @@ model:
     conditioning_key: film
     has_embed: false
     scale_by_std: false
-    scale_factor: 0.182496
+    scale_factor: 0.264339           # from compute_scale_factor.py; measure again after train_ae.py
     monitor: val/loss_simple_ema
 
     # UNet (diffusion backbone)
@@ -301,6 +301,6 @@ model:
     # Evaluation / Sampling
     evaluation_params:
       unconditional_guidance_scale: 3.0
-      ddim_sampling_steps: 250
+      ddim_sampling_steps: 50
       ddim_eta: 0.0
       n_candidates_per_samples: 1

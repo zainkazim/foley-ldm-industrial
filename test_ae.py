@@ -85,7 +85,7 @@ def main():
     json_path = pth["train_data"] if args.split=="train" else pth["test_data"]
 
     ds = DCASEMelDataset(json_path, cfg)
-    dl = DataLoader(ds, batch_size=args.batch, shuffle=False, num_workers=2,
+    dl = DataLoader(ds, batch_size=args.batch, shuffle=False, num_workers=0 if os.name == "nt" else 2,
                     collate_fn=lambda b: torch.stack([x["fbank"] for x in b], 0))
 
     # build AE & load weights from Lightning ckpt
